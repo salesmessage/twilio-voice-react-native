@@ -150,8 +150,15 @@
 // Dropping the last reference to a cancelled TVOCallInvite blocks the thread that drops it:
 // the SDK's destructor waits for its signaling thread (SMR-7706: a 1.01 s main-thread hang
 // after every cancelled invite, in the hang reports under cancelledCallInviteReceived:error:).
+// Seen on TwilioVoice 6.13.5, recheck on an SDK upgrade. The symbolicated stack:
+// -[TVOCallInvite dealloc] > CallInviteImpl::~CallInviteImpl > CallImpl::willDestroy >
+// rtc::Thread::BlockingCall onto the signaling thread, which runs SipClient::~SipClient >
+// resip::ThreadIf::join. The teardown runs on the signaling thread whichever thread
+// releases the invite; only the wait moves.
 // The block keeps the invite until the main-thread references are gone (they end with the
 // current main-queue block), so the last release, and the wait, happen off the main thread.
+// The 5 s hold of a rejected invite in performEndCallAction stays on the main queue: the
+// reject path was not measured or changed in SMR-7706.
 - (void)releaseCallInviteOffMainThread:(TVOCallInvite *)callInvite {
     if (callInvite == nil) {
         return;
