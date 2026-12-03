@@ -378,6 +378,24 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 }
 
 - (void)provider:(CXProvider *)provider performAnswerCallAction:(CXAnswerCallAction *)action {
+    // SMR-7706: the invite is gone (cancelled just before the user tapped Accept), so there
+    // is nothing to accept. Fulfilling the action showed a connected call that dropped at
+    // once; fail it and end the CallKit call instead.
+    if (self.callInviteMap[action.callUUID.UUIDString] == nil) {
+        NSLog(@"[TwilioVoiceReactNative] performAnswerCallAction: no call invite for %@", action.callUUID.UUIDString);
+
+        // The code and message of the exception TVOAcceptOptions threw for this answer
+        // before, so the app keeps reporting it as the same error.
+        [self sendEventWithName:kTwilioVoiceReactNativeScopeVoice
+                           body:@{kTwilioVoiceReactNativeVoiceEventType: kTwilioVoiceReactNativeVoiceEventError,
+                                  kTwilioVoiceReactNativeVoiceErrorKeyError: @{kTwilioVoiceReactNativeVoiceErrorKeyCode: @31500,
+                                                                               kTwilioVoiceReactNativeVoiceErrorKeyMessage: @"A call invite is required."}}];
+
+        [action fail];
+        [self.callKitProvider reportCallWithUUID:action.callUUID endedAtDate:[NSDate date] reason:CXCallEndedReasonFailed];
+        return;
+    }
+
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
     [TwilioVoiceReactNative twilioAudioDevice].block();
     
