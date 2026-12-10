@@ -1,5 +1,8 @@
 package com.twiliovoicereactnative;
 
+import android.app.NotificationManager;
+import android.content.Context;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -18,6 +21,7 @@ import com.twilio.voice.RegistrationListener;
 import com.twilio.voice.UnregistrationListener;
 import com.twilio.voice.Voice;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -208,6 +212,47 @@ class VoiceModuleProxy {
   public void getVersion(ModuleProxy.UniversalPromise promise) {
     logger.debug(".getVersion()");
     promise.resolve(Voice.getVersion());
+  }
+
+  /**
+   * SMR-5880: whether the app may show the incoming call notification full screen. Android 14
+   * (API 34) lets the user turn it off; before that it is always allowed.
+   */
+  public void canUseFullScreenIntent(ModuleProxy.UniversalPromise promise) {
+    logger.debug(".canUseFullScreenIntent()");
+    if (Build.VERSION.SDK_INT >= 34) {
+      NotificationManager notificationManager = (NotificationManager)
+        reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE);
+      promise.resolve(notificationManager.canUseFullScreenIntent());
+    } else {
+      promise.resolve(true);
+    }
+  }
+
+  /**
+   * SMR-5880: writes the app's logcat for `timePeriod` (logcat's `-t` argument) to a file in the
+   * external cache, for the bug report of the app, and resolves with the file's path.
+   */
+  public void getLogs(String timePeriod, ModuleProxy.UniversalPromise promise) {
+    logger.debug(".getLogs()");
+    File outputFile = new File(reactApplicationContext.getExternalCacheDir(), "logcat.txt");
+
+    if (outputFile.exists()) {
+      outputFile.delete();
+    }
+
+    try {
+      outputFile.createNewFile();
+
+      Runtime.getRuntime().exec(new String[]{"logcat", "-f", outputFile.getAbsolutePath(), "-t", timePeriod});
+
+      // logcat writes the file in its own process
+      Thread.sleep(1000);
+    } catch (Exception e) {
+      logger.warning(e, "getLogs failed");
+    }
+
+    promise.resolve(outputFile.toString());
   }
 
   public void handleEvent(Map<String, String> eventData, ModuleProxy.UniversalPromise promise) {

@@ -288,6 +288,20 @@ export declare class Voice extends EventEmitter {
      */
     getVersion(): Promise<string>;
     /**
+     * Android only. Whether the app may show the incoming call notification
+     * full screen: Android 14 lets the user turn it off.
+     * @returns
+     * A `Promise` that resolves with `true` before Android 14.
+     */
+    canUseFullScreenIntent(): Promise<boolean>;
+    /**
+     * Android only. Writes the app's logcat to a file for a bug report.
+     * @param timePeriod - logcat's `-t` argument: a line count or a start time.
+     * @returns
+     * A `Promise` that resolves with the path of the file.
+     */
+    getLogs(timePeriod: string): Promise<string>;
+    /**
      * Get the Device token from the native layer.
      * @returns a Promise that resolves with a string representing the Device
      * token.

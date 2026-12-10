@@ -120,6 +120,8 @@ export interface TwilioVoiceReactNative extends NativeModulesStatic {
   voice_getCallInvites(): NativePromise<NativeCallInviteInfo[]>;
   voice_getDeviceToken(): NativePromise<string>;
   voice_getVersion(): NativePromise<string>;
+  voice_canUseFullScreenIntent(): NativePromise<boolean>;
+  voice_getLogs(timePeriod: string): NativePromise<string>;
   voice_handleEvent(
     remoteMessage: Record<string, string>
   ): NativePromise<boolean>;

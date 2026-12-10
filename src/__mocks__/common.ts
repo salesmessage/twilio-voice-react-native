@@ -96,6 +96,8 @@ export const NativeModule = {
     'mock-nativemodule-devicetoken'
   ),
   voice_getVersion: createMockWithResolvedValue('mock-nativemodule-version'),
+  voice_canUseFullScreenIntent: createMockWithResolvedValue(true),
+  voice_getLogs: createMockWithResolvedValue('mock-nativemodule-logs-path'),
   voice_handleEvent: createMockWithResolvedValue(true),
   voice_initializePushRegistry: createMockWithResolvedValue(undefined),
   voice_register: createMockWithResolvedValue(undefined),

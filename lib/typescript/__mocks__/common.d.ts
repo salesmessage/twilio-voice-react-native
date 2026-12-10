@@ -55,6 +55,8 @@ export declare const NativeModule: {
     voice_getCallInvites: jest.Mock<any, any>;
     voice_getDeviceToken: jest.Mock<any, any>;
     voice_getVersion: jest.Mock<any, any>;
+    voice_canUseFullScreenIntent: jest.Mock<any, any>;
+    voice_getLogs: jest.Mock<any, any>;
     voice_handleEvent: jest.Mock<any, any>;
     voice_initializePushRegistry: jest.Mock<any, any>;
     voice_register: jest.Mock<any, any>;

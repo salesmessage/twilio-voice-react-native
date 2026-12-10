@@ -346,6 +346,16 @@ public class TwilioVoiceReactNativeModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
+  public void voice_canUseFullScreenIntent(Promise promise) {
+    this.moduleProxy.voice.canUseFullScreenIntent(new PromiseAdapter(promise));
+  }
+
+  @ReactMethod
+  public void voice_getLogs(String timePeriod, Promise promise) {
+    this.moduleProxy.voice.getLogs(timePeriod, new PromiseAdapter(promise));
+  }
+
+  @ReactMethod
   public void voice_handleEvent(ReadableMap messageData, Promise promise) {
     // parse data to string map
     final HashMap<String, String> parsedMessageData = new HashMap<>();
