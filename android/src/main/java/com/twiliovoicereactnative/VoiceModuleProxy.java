@@ -92,6 +92,9 @@ class VoiceModuleProxy {
 
         VoiceApplicationProxy.getCallRecordDatabase().add(callRecord);
 
+        // SMR-5880: route the call to a connected Bluetooth headset.
+        VoiceApplicationProxy.getMediaPlayerManager().enableBluetooth();
+
         // notify JS layer
         final WritableMap jsCall = ReactNativeArgumentsSerializer.serializeCall(callRecord);
         promise.resolve(jsCall);

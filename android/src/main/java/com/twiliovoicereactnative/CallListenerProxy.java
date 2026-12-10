@@ -88,7 +88,7 @@ class CallListenerProxy implements Call.Listener {
     // create notification & sound
     callRecord.setNotificationId(NotificationUtility.createNotificationIdentifier());
     getAudioSwitchManager().getAudioSwitch().activate();
-    getMediaPlayerManager().play(MediaPlayerManager.SoundTable.RINGTONE);
+    // SMR-5880: no ringback sound of the SDK; the callee's network plays its own.
     getVoiceServiceApi().raiseOutgoingCallNotification(callRecord);
 
     // notify JS layer
@@ -161,9 +161,8 @@ class CallListenerProxy implements Call.Listener {
     debug("onDisconnected");
 
     // stop audio
+    // SMR-5880: no disconnect sound, and the audio routing is left as it is.
     getMediaPlayerManager().stop();
-    getMediaPlayerManager().play(MediaPlayerManager.SoundTable.DISCONNECT);
-    getAudioSwitchManager().getAudioSwitch().deactivate();
 
     // find & remove call record
     CallRecord callRecord = getCallRecordDatabase().remove(new CallRecord(uuid));

@@ -30,6 +30,7 @@ import static com.twiliovoicereactnative.Constants.JS_EVENT_KEY_CALL_INVITE_INFO
 import static com.twiliovoicereactnative.Constants.JS_EVENT_KEY_CANCELLED_CALL_INVITE_INFO;
 import static com.twiliovoicereactnative.Constants.VOICE_CHANNEL_DEFAULT_IMPORTANCE;
 import static com.twiliovoicereactnative.Constants.VOICE_CHANNEL_HIGH_IMPORTANCE;
+import static com.twiliovoicereactnative.Constants.VOICE_CHANNEL_HIGH_IMPORTANCE_WITH_VIBRATION;
 import static com.twiliovoicereactnative.JSEventEmitter.constructJSMap;
 import static com.twiliovoicereactnative.ReactNativeArgumentsSerializer.serializeCall;
 import static com.twiliovoicereactnative.ReactNativeArgumentsSerializer.serializeCallException;
@@ -228,14 +229,15 @@ public class VoiceService extends Service {
     Notification notification = NotificationUtility.createIncomingCallNotification(
       VoiceService.this,
       callRecord,
-      VOICE_CHANNEL_HIGH_IMPORTANCE);
+      VoiceApplicationProxy.getMediaPlayerManager().isRingerModeVibrate()
+        ? VOICE_CHANNEL_HIGH_IMPORTANCE_WITH_VIBRATION
+        : VOICE_CHANNEL_HIGH_IMPORTANCE);
     createOrReplaceNotification(callRecord.getNotificationId(), notification);
 
-
-
     // play ringer sound
-    VoiceApplicationProxy.getAudioSwitchManager().getAudioSwitch().activate();
-    VoiceApplicationProxy.getMediaPlayerManager().play(MediaPlayerManager.SoundTable.INCOMING);
+    // SMR-5880: the phone's own ringtone (or vibration), not the SDK's sound. The audio routing
+    // starts when the call is accepted, not while it rings.
+    VoiceApplicationProxy.getMediaPlayerManager().play();
 
     // trigger JS layer
     sendJSEvent(
@@ -276,6 +278,7 @@ public class VoiceService extends Service {
 
       // stop ringer sound
       VoiceApplicationProxy.getMediaPlayerManager().stop();
+      VoiceApplicationProxy.getAudioSwitchManager().getAudioSwitch().activate();
 
       // accept call
       final AcceptOptions.Builder acceptOptionsBuilder = new AcceptOptions.Builder()
@@ -300,6 +303,9 @@ public class VoiceService extends Service {
       if (null != callRecord.getCallAcceptedPromise()) {
         callRecord.getCallAcceptedPromise().resolve(serializeCall(callRecord));
       }
+
+      // SMR-5880: route the call to a connected Bluetooth headset.
+      VoiceApplicationProxy.getMediaPlayerManager().enableBluetooth();
 
       // notify JS layer
       sendJSEvent(
@@ -327,8 +333,8 @@ public class VoiceService extends Service {
     removeNotification(callRecord.getNotificationId());
 
     // stop ringer sound
+    // SMR-5880: the audio routing is not deactivated: it starts only on accept (see incomingCall).
     VoiceApplicationProxy.getMediaPlayerManager().stop();
-    VoiceApplicationProxy.getAudioSwitchManager().getAudioSwitch().deactivate();
 
     // reject call
     callRecord.getCallInvite().reject(VoiceService.this);
@@ -354,8 +360,8 @@ public class VoiceService extends Service {
     removeNotification(callRecord.getNotificationId());
 
     // stop ringer sound
+    // SMR-5880: the audio routing is not deactivated: it starts only on accept (see incomingCall).
     VoiceApplicationProxy.getMediaPlayerManager().stop();
-    VoiceApplicationProxy.getAudioSwitchManager().getAudioSwitch().deactivate();
 
     // notify JS layer
     sendJSEvent(
@@ -386,8 +392,8 @@ public class VoiceService extends Service {
       VOICE_CHANNEL_DEFAULT_IMPORTANCE);
     createOrReplaceNotification(callRecord.getNotificationId(), notification);
 
-    // stop active sound (if any)
-    VoiceApplicationProxy.getMediaPlayerManager().stop();
+    // SMR-5880: the ringtone goes on until the call is answered or declined, also after a tap on
+    // the notification.
 
     // notify JS layer
     sendJSEvent(

@@ -33,6 +33,7 @@ import com.twilio.voice.CallInvite;
 
 import static com.twiliovoicereactnative.Constants.VOICE_CHANNEL_DEFAULT_IMPORTANCE;
 import static com.twiliovoicereactnative.Constants.VOICE_CHANNEL_HIGH_IMPORTANCE;
+import static com.twiliovoicereactnative.Constants.VOICE_CHANNEL_HIGH_IMPORTANCE_WITH_VIBRATION;
 import static com.twiliovoicereactnative.Constants.VOICE_CHANNEL_LOW_IMPORTANCE;
 import static com.twiliovoicereactnative.VoiceService.constructMessage;
 
@@ -41,6 +42,17 @@ import com.twiliovoicereactnative.CallRecordDatabase.CallRecord;
 class NotificationUtility {
   private static final SDKLog logger = new SDKLog(NotificationUtility.class);
   private static final SecureRandom secureRandom = new SecureRandom();
+  /** 18 rings of a short buzz and a second of pause. */
+  private static final long[] INCOMING_CALL_VIBRATION_PATTERN = buildIncomingCallVibrationPattern();
+
+  private static long[] buildIncomingCallVibrationPattern() {
+    final long[] ring = {0, 300, 1000, 50};
+    final long[] pattern = new long[ring.length * 18];
+    for (int i = 0; i < pattern.length; i++) {
+      pattern[i] = ring[i % ring.length];
+    }
+    return pattern;
+  }
 
   private static class NotificationResource {
     enum Type { INCOMING, OUTGOING, ANSWERED }
@@ -350,6 +362,7 @@ class NotificationUtility {
     for (String channelId:
       new String[]{
         VOICE_CHANNEL_HIGH_IMPORTANCE,
+        VOICE_CHANNEL_HIGH_IMPORTANCE_WITH_VIBRATION,
         VOICE_CHANNEL_DEFAULT_IMPORTANCE,
         VOICE_CHANNEL_LOW_IMPORTANCE}) {
       notificationManager.createNotificationChannel(
@@ -370,6 +383,12 @@ class NotificationUtility {
         .setName("Primary Voice Channel")
         .setLightColor(Color.GREEN)
         .setGroup(Constants.VOICE_CHANNEL_GROUP);
+
+    // SMR-5880: the incoming call notification vibrates when the phone is in vibrate mode.
+    if (VOICE_CHANNEL_HIGH_IMPORTANCE_WITH_VIBRATION.equals(voiceChannelId)) {
+      voiceChannelBuilder.setVibrationPattern(INCOMING_CALL_VIBRATION_PATTERN);
+    }
+
     // low-importance notifications don't have sound
     if (!Constants.VOICE_CHANNEL_LOW_IMPORTANCE.equals(voiceChannelId)) {
       // set audio attributes for channel
@@ -386,6 +405,7 @@ class NotificationUtility {
   private static int getChannelImportance(@NonNull final String voiceChannel) {
     final Map<String, Integer> importanceMapping = Map.of(
       Constants.VOICE_CHANNEL_HIGH_IMPORTANCE, NotificationManagerCompat.IMPORTANCE_HIGH,
+      Constants.VOICE_CHANNEL_HIGH_IMPORTANCE_WITH_VIBRATION, NotificationManagerCompat.IMPORTANCE_HIGH,
       Constants.VOICE_CHANNEL_DEFAULT_IMPORTANCE, NotificationManagerCompat.IMPORTANCE_DEFAULT,
       Constants.VOICE_CHANNEL_LOW_IMPORTANCE, NotificationManagerCompat.IMPORTANCE_LOW);
     return Objects.requireNonNull(importanceMapping.get(voiceChannel));
