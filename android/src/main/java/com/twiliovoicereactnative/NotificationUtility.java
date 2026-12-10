@@ -1,5 +1,7 @@
 package com.twiliovoicereactnative;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 
 import java.util.Map;
@@ -14,13 +16,18 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.net.Uri;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 
+import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.core.app.NotificationChannelCompat;
 import androidx.core.app.NotificationChannelGroupCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
-import androidx.core.app.Person;
 
 import com.twilio.voice.CallInvite;
 
@@ -161,10 +168,6 @@ class NotificationUtility {
       NotificationResource.Type.INCOMING,
       callRecord);
 
-    final Person incomingCaller = new Person.Builder()
-      .setName(notificationResource.getName())
-      .build();
-
     Intent foregroundIntent = constructMessage(
       context,
       Constants.ACTION_FOREGROUND_AND_DEPRIORITIZE_INCOMING_CALL_NOTIFICATION,
@@ -196,29 +199,37 @@ class NotificationUtility {
     PendingIntent piAcceptIntent = constructPendingIntentForActivity(
       context, callRecord, acceptIntent);
 
+    // SMR-5880: a plain notification with Decline / Answer actions instead of CallStyle, with the
+    // caller's name from the CallerName parameter and the app's call icon.
+    NotificationCompat.Action answerAction = new NotificationCompat.Action.Builder(
+      android.R.drawable.ic_menu_call,
+      getActionText(context, R.string.answer, R.color.colorGreen),
+      piAcceptIntent
+    ).build();
+
+    NotificationCompat.Action rejectAction = new NotificationCompat.Action.Builder(
+      android.R.drawable.ic_menu_delete,
+      getActionText(context, R.string.decline, R.color.colorRed),
+      piRejectIntent
+    ).build();
+
     return constructNotificationBuilder(context, channelImportance)
-      .setSmallIcon(notificationResource.getSmallIconId())
-      .setCategory(Notification.CATEGORY_CALL)
+      .setSmallIcon(R.drawable.ic_call_white_24dp)
+      .setContentTitle("Incoming call")
+      .setContentText(getCallerName(callRecord, notificationResource) + " is calling")
       .setAutoCancel(true)
-      .setContentIntent(piForegroundIntent)
+      .addAction(rejectAction)
+      .addAction(answerAction)
       .setFullScreenIntent(piForegroundIntent, true)
-      .addPerson(incomingCaller)
-      .setStyle(NotificationCompat.CallStyle.forIncomingCall(
-        incomingCaller, piRejectIntent, piAcceptIntent))
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setCategory(Notification.CATEGORY_CALL)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setContentIntent(piForegroundIntent)
       .build();
   }
 
   public static Notification createCallAnsweredNotificationWithLowImportance(@NonNull Context context,
                                                                              @NonNull final CallRecord callRecord) {
-    final NotificationResource notificationResource = new NotificationResource(
-      context,
-      NotificationResource.Type.ANSWERED,
-      callRecord);
-
-    final Person activeCaller = new Person.Builder()
-      .setName(notificationResource.getName())
-      .build();
-
     Intent foregroundIntent = constructMessage(
       context,
       Constants.ACTION_PUSH_APP_TO_FOREGROUND,
@@ -235,29 +246,11 @@ class NotificationUtility {
     PendingIntent piEndCallIntent = constructPendingIntentForService(
       context, callRecord, endCallIntent);
 
-    return constructNotificationBuilder(context, Constants.VOICE_CHANNEL_LOW_IMPORTANCE)
-      .setSmallIcon(notificationResource.getSmallIconId())
-      .setCategory(Notification.CATEGORY_CALL)
-      .setAutoCancel(false)
-      .setContentIntent(piForegroundIntent)
-      .setFullScreenIntent(piForegroundIntent, true)
-      .setOngoing(true)
-      .addPerson(activeCaller)
-      .setStyle(NotificationCompat.CallStyle.forOngoingCall(activeCaller, piEndCallIntent))
-      .build();
+    return createActiveCallNotification(context, piForegroundIntent, piEndCallIntent);
   }
 
   public static Notification createOutgoingCallNotificationWithLowImportance(@NonNull Context context,
                                                                              @NonNull final CallRecord callRecord) {
-    final NotificationResource notificationResource = new NotificationResource(
-      context,
-      NotificationResource.Type.OUTGOING,
-      callRecord);
-
-    final Person activeCaller = new Person.Builder()
-      .setName(notificationResource.getName())
-      .build();
-
     Intent foregroundIntent = constructMessage(
       context,
       Constants.ACTION_PUSH_APP_TO_FOREGROUND,
@@ -274,16 +267,78 @@ class NotificationUtility {
     PendingIntent piEndCallIntent = constructPendingIntentForService(
       context, callRecord, endCallIntent);
 
+    return createActiveCallNotification(context, piForegroundIntent, piEndCallIntent);
+  }
+
+  /**
+   * SMR-5880: the notification of an answered or outgoing call: "Call in progress" with a Decline
+   * action that hangs up, instead of CallStyle.
+   */
+  private static Notification createActiveCallNotification(@NonNull Context context,
+                                                           @NonNull final PendingIntent piForegroundIntent,
+                                                           @NonNull final PendingIntent piEndCallIntent) {
+    NotificationCompat.Action rejectAction = new NotificationCompat.Action.Builder(
+      android.R.drawable.ic_menu_delete,
+      getActionText(context, R.string.decline, R.color.colorRed),
+      piEndCallIntent
+    ).build();
+
     return constructNotificationBuilder(context, Constants.VOICE_CHANNEL_LOW_IMPORTANCE)
-      .setSmallIcon(notificationResource.getSmallIconId())
+      .setSmallIcon(R.drawable.ic_call_white_24dp)
       .setCategory(Notification.CATEGORY_CALL)
+      .setContentTitle("Call in progress")
+      .setContentText("Show call details in the app")
       .setAutoCancel(false)
-      .setContentIntent(piForegroundIntent)
+      .addAction(rejectAction)
       .setFullScreenIntent(piForegroundIntent, true)
-      .setOngoing(true)
-      .addPerson(activeCaller)
-      .setStyle(NotificationCompat.CallStyle.forOngoingCall(activeCaller, piEndCallIntent))
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setContentIntent(piForegroundIntent)
       .build();
+  }
+
+  private static Spannable getActionText(Context context, @StringRes int stringRes, @ColorRes int colorRes) {
+    Spannable spannable = new SpannableString(context.getText(stringRes));
+    spannable.setSpan(
+      new ForegroundColorSpan(context.getColor(colorRes)),
+      0,
+      spannable.length(),
+      0);
+    return spannable;
+  }
+
+  /**
+   * SMR-5880: the caller's name for the incoming call notification. The app's TwiML passes it as
+   * CallerName (or displayName), form-encoded; without them, the name 1.8.2 builds (the caller's
+   * number, or "Unknown").
+   */
+  private static String getCallerName(@NonNull final CallRecord callRecord,
+                                      @NonNull final NotificationResource notificationResource) {
+    final CallInvite callInvite = callRecord.getCallInvite();
+    final Map<String, String> customParameters = null != callInvite ? callInvite.getCustomParameters() : null;
+    String name = null;
+    if (null != customParameters) {
+      name = decodeParameter(customParameters.get(Constants.CALLER_NAME));
+      if (null == name) {
+        name = decodeParameter(customParameters.get(Constants.DISPLAY_NAME));
+      }
+    }
+    return null != name ? name : notificationResource.getName();
+  }
+
+  @Nullable
+  private static String decodeParameter(@Nullable final String value) {
+    if (null == value || value.isEmpty()) {
+      return null;
+    }
+    try {
+      final String decoded = URLDecoder.decode(value.replace("+", "%20"), StandardCharsets.UTF_8.name());
+      return decoded.trim().isEmpty() ? null : decoded;
+    } catch (Exception e) {
+      // A malformed escape: show the value as it came. Only the class is logged, as the value is caller data.
+      logger.warning("Failed to decode a caller name: " + e.getClass().getName());
+      return value;
+    }
   }
 
   public static void createNotificationChannels(@NonNull Context context) {
