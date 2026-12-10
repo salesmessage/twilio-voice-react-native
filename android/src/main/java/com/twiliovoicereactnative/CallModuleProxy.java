@@ -131,6 +131,11 @@ class CallModuleProxy {
   public void disconnect(String uuid, ModuleProxy.UniversalPromise promise) {
     logger.debug(String.format(".disconnect(%s)", uuid));
 
+    // SMR-5880: the screen comes back on as soon as the user hangs up.
+    if (CallListenerProxy.proximityManager != null) {
+      CallListenerProxy.proximityManager.stopProximitySensor();
+    }
+
     getCallRecord(uuid, promise, (callRecord) -> {
       callRecord
         .getVoiceCall()

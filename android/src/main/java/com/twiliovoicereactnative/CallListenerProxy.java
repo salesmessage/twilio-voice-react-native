@@ -41,6 +41,8 @@ class CallListenerProxy implements Call.Listener {
   private static final SDKLog logger = new SDKLog(CallListenerProxy.class);
   private final UUID uuid;
   private final Context context;
+  /** SMR-5880: turns the screen off near the ear during a call. Set by ModuleProxy. */
+  public static ProximityManager proximityManager = null;
 
   public CallListenerProxy(UUID uuid, Context context) {
     this.uuid = uuid;
@@ -54,6 +56,9 @@ class CallListenerProxy implements Call.Listener {
     // stop sound and routing
     getMediaPlayerManager().stop();
     getAudioSwitchManager().getAudioSwitch().deactivate();
+    if (proximityManager != null) {
+      proximityManager.stopProximitySensor();
+    }
 
     // find call record & remove
     CallRecord callRecord = getCallRecordDatabase().remove(new CallRecord(uuid));
@@ -112,6 +117,10 @@ class CallListenerProxy implements Call.Listener {
     callRecord.setTimestamp(new Date());
     getMediaPlayerManager().stop();
 
+    if (proximityManager != null) {
+      proximityManager.startProximitySensor();
+    }
+
     // notify JS layer
     sendJSEvent(
       constructJSMap(
@@ -159,6 +168,10 @@ class CallListenerProxy implements Call.Listener {
   @Override
   public void onDisconnected(@NonNull Call call, @Nullable CallException callException) {
     debug("onDisconnected");
+
+    if (proximityManager != null) {
+      proximityManager.stopProximitySensor();
+    }
 
     // stop audio
     // SMR-5880: no disconnect sound, and the audio routing is left as it is.

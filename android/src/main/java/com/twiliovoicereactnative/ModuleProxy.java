@@ -53,5 +53,9 @@ class ModuleProxy {
     this.call = new CallModuleProxy(reactApplicationContext);
     this.callInvite = new CallInviteModuleProxy(reactApplicationContext);
     this.preflightTest = new PreflightTestModuleProxy();
+
+    // SMR-5880: the proximity sensor turns the screen off near the ear during a call.
+    CallListenerProxy.proximityManager =
+      new ProximityManager(reactApplicationContext, new EventManager(reactApplicationContext));
   }
 }
