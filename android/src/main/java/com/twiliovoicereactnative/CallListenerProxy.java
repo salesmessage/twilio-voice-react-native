@@ -34,7 +34,6 @@ import static com.twiliovoicereactnative.ReactNativeArgumentsSerializer.*;
 import com.twiliovoicereactnative.CallRecordDatabase.CallRecord;
 
 import java.util.Date;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -57,7 +56,11 @@ class CallListenerProxy implements Call.Listener {
     getAudioSwitchManager().getAudioSwitch().deactivate();
 
     // find call record & remove
-    CallRecord callRecord = Objects.requireNonNull(getCallRecordDatabase().remove(new CallRecord(uuid)));
+    CallRecord callRecord = getCallRecordDatabase().remove(new CallRecord(uuid));
+    if (callRecord == null) {
+      debug("onConnectFailure: CallRecord not found for UUID, ignoring event");
+      return;
+    }
 
     // take down notification
     getVoiceServiceApi().cancelActiveCallNotification(callRecord);
@@ -75,7 +78,11 @@ class CallListenerProxy implements Call.Listener {
     debug("onRinging");
 
     // find call record
-    CallRecord callRecord = Objects.requireNonNull(getCallRecordDatabase().get(new CallRecord(uuid)));
+    CallRecord callRecord = getCallRecordDatabase().get(new CallRecord(uuid));
+    if (callRecord == null) {
+      debug("onRinging: CallRecord not found for UUID, ignoring event");
+      return;
+    }
     callRecord.setCall(call);
 
     // create notification & sound
@@ -96,7 +103,11 @@ class CallListenerProxy implements Call.Listener {
     debug("onConnected");
 
     // find call record
-    CallRecord callRecord = Objects.requireNonNull(getCallRecordDatabase().get(new CallRecord(uuid)));
+    CallRecord callRecord = getCallRecordDatabase().get(new CallRecord(uuid));
+    if (callRecord == null) {
+      debug("onConnected: CallRecord not found for UUID, ignoring event");
+      return;
+    }
     callRecord.setCall(call);
     callRecord.setTimestamp(new Date());
     getMediaPlayerManager().stop();
@@ -113,7 +124,11 @@ class CallListenerProxy implements Call.Listener {
     debug("onReconnecting");
 
     // find & update call record
-    CallRecord callRecord = Objects.requireNonNull(getCallRecordDatabase().get(new CallRecord(uuid)));
+    CallRecord callRecord = getCallRecordDatabase().get(new CallRecord(uuid));
+    if (callRecord == null) {
+      debug("onReconnecting: CallRecord not found for UUID, ignoring event");
+      return;
+    }
 
     // notify JS layer
     sendJSEvent(
@@ -128,7 +143,11 @@ class CallListenerProxy implements Call.Listener {
     debug("onReconnected");
 
     // find & update call record
-    CallRecord callRecord = Objects.requireNonNull(getCallRecordDatabase().get(new CallRecord(uuid)));
+    CallRecord callRecord = getCallRecordDatabase().get(new CallRecord(uuid));
+    if (callRecord == null) {
+      debug("onReconnected: CallRecord not found for UUID, ignoring event");
+      return;
+    }
 
     // notify JS layer
     sendJSEvent(
@@ -141,13 +160,19 @@ class CallListenerProxy implements Call.Listener {
   public void onDisconnected(@NonNull Call call, @Nullable CallException callException) {
     debug("onDisconnected");
 
-    // find & remove call record
-    CallRecord callRecord = Objects.requireNonNull(getCallRecordDatabase().remove(new CallRecord(uuid)));
-
-    // stop audio & cancel notification
+    // stop audio
     getMediaPlayerManager().stop();
     getMediaPlayerManager().play(MediaPlayerManager.SoundTable.DISCONNECT);
     getAudioSwitchManager().getAudioSwitch().deactivate();
+
+    // find & remove call record
+    CallRecord callRecord = getCallRecordDatabase().remove(new CallRecord(uuid));
+    if (callRecord == null) {
+      debug("onDisconnected: CallRecord not found for UUID, ignoring event");
+      return;
+    }
+
+    // cancel notification
     getVoiceServiceApi().cancelActiveCallNotification(callRecord);
 
     // notify JS layer
@@ -165,7 +190,11 @@ class CallListenerProxy implements Call.Listener {
     debug("onCallQualityWarningsChanged");
 
     // find call record
-    CallRecord callRecord = Objects.requireNonNull(getCallRecordDatabase().get(new CallRecord(uuid)));
+    CallRecord callRecord = getCallRecordDatabase().get(new CallRecord(uuid));
+    if (callRecord == null) {
+      debug("onCallQualityWarningsChanged: CallRecord not found for UUID, ignoring event");
+      return;
+    }
 
     // notify JS layer
     sendJSEvent(
