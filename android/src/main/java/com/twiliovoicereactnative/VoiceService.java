@@ -8,6 +8,7 @@ import static com.twiliovoicereactnative.CommonConstants.CallInviteEventTypeValu
 import static com.twiliovoicereactnative.CommonConstants.CallInviteEventTypeValueNotificationTapped;
 import static com.twiliovoicereactnative.CommonConstants.CallInviteEventTypeValueRejected;
 import static com.twiliovoicereactnative.CommonConstants.CallEventDisconnectRequested;
+import static com.twiliovoicereactnative.CommonConstants.ErrorCodeInvalidStateError;
 import static com.twiliovoicereactnative.CommonConstants.ScopeCall;
 import static com.twiliovoicereactnative.CommonConstants.ScopeCallInvite;
 import static com.twiliovoicereactnative.CommonConstants.ScopeVoice;
@@ -264,46 +265,57 @@ public class VoiceService extends Service {
       return;
     }
 
-    // cancel existing notification & put up in call
-    Notification notification = NotificationUtility.createCallAnsweredNotificationWithLowImportance(
-      VoiceService.this,
-      callRecord);
-    createOrReplaceForegroundNotification(callRecord.getNotificationId(), notification);
-
-    // stop ringer sound
-    VoiceApplicationProxy.getMediaPlayerManager().stop();
-
-    // accept call
-    final AcceptOptions.Builder acceptOptionsBuilder = new AcceptOptions.Builder()
-      .enableDscp(true)
-      .callMessageListener(new CallMessageListenerProxy());
-
-    final IceOptions iceOptions = callRecord.getIceOptions();
-    if (iceOptions != null) {
-      acceptOptionsBuilder.iceOptions(iceOptions);
-    }
-
-    AcceptOptions acceptOptions = acceptOptionsBuilder.build();
-
-    callRecord.setCall(
-      callRecord.getCallInvite().accept(
+    // SMR-5880: an invite that can't be accepted any more (already settled, or the SDK throws) must not
+    // crash the app. SecurityException goes on to the callers, which report the missing permission.
+    try {
+      // cancel existing notification & put up in call
+      Notification notification = NotificationUtility.createCallAnsweredNotificationWithLowImportance(
         VoiceService.this,
-        acceptOptions,
-        new CallListenerProxy(callRecord.getUuid(), VoiceService.this)));
-    callRecord.setCallInviteUsedState();
+        callRecord);
+      createOrReplaceForegroundNotification(callRecord.getNotificationId(), notification);
 
-    // handle if event spawned from JS
-    if (null != callRecord.getCallAcceptedPromise()) {
-      callRecord.getCallAcceptedPromise().resolve(serializeCall(callRecord));
+      // stop ringer sound
+      VoiceApplicationProxy.getMediaPlayerManager().stop();
+
+      // accept call
+      final AcceptOptions.Builder acceptOptionsBuilder = new AcceptOptions.Builder()
+        .enableDscp(true)
+        .callMessageListener(new CallMessageListenerProxy());
+
+      final IceOptions iceOptions = callRecord.getIceOptions();
+      if (iceOptions != null) {
+        acceptOptionsBuilder.iceOptions(iceOptions);
+      }
+
+      AcceptOptions acceptOptions = acceptOptionsBuilder.build();
+
+      callRecord.setCall(
+        callRecord.getCallInvite().accept(
+          VoiceService.this,
+          acceptOptions,
+          new CallListenerProxy(callRecord.getUuid(), VoiceService.this)));
+      callRecord.setCallInviteUsedState();
+
+      // handle if event spawned from JS
+      if (null != callRecord.getCallAcceptedPromise()) {
+        callRecord.getCallAcceptedPromise().resolve(serializeCall(callRecord));
+      }
+
+      // notify JS layer
+      sendJSEvent(
+        ScopeCallInvite,
+        constructJSMap(
+          new Pair<>(CallInviteEventKeyType, CallInviteEventTypeValueAccepted),
+          new Pair<>(CallInviteEventKeyCallSid, callRecord.getCallSid()),
+          new Pair<>(JS_EVENT_KEY_CALL_INVITE_INFO, serializeCallInvite(callRecord))));
+    } catch (SecurityException e) {
+      throw e;
+    } catch (Exception e) {
+      logger.warning(e, "acceptCall failed");
+      if (null != callRecord.getCallAcceptedPromise()) {
+        callRecord.getCallAcceptedPromise().rejectWithName(ErrorCodeInvalidStateError, e.getMessage());
+      }
     }
-
-    // notify JS layer
-    sendJSEvent(
-      ScopeCallInvite,
-      constructJSMap(
-        new Pair<>(CallInviteEventKeyType, CallInviteEventTypeValueAccepted),
-        new Pair<>(CallInviteEventKeyCallSid, callRecord.getCallSid()),
-        new Pair<>(JS_EVENT_KEY_CALL_INVITE_INFO, serializeCallInvite(callRecord))));
   }
   private void rejectCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("rejectCall: " + callRecord.getUuid());
