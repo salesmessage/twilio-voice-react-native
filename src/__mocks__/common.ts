@@ -129,7 +129,13 @@ export class MockNativeEventEmitter extends EventEmitter {
       const spy = jest.fn(fn);
       super.addListener(event, spy, context);
       this.addListenerSpies.push([event, spy]);
-      return this;
+      // Like React Native's NativeEventEmitter, return a subscription. Cast:
+      // the base EventEmitter types addListener as returning the emitter.
+      return {
+        remove: () => {
+          super.removeListener(event, spy);
+        },
+      } as any;
     }
   );
 
