@@ -143,7 +143,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Prepare the RN SDK
-        run: yarn run prepare
+        run: yarn run build:lib
 
       - name: Install test/appium-harness dependencies
         working-directory: test/appium-harness
@@ -233,7 +233,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Prepare the RN SDK
-        run: yarn run prepare
+        run: yarn run build:lib
 
       - name: Install test/appium-harness dependencies
         working-directory: test/appium-harness
@@ -374,7 +374,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Prepare the RN SDK
-        run: yarn run prepare
+        run: yarn run build:lib
 
       - name: Install test/app dependencies
         working-directory: test/app
@@ -485,7 +485,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Prepare the RN SDK
-        run: yarn run prepare
+        run: yarn run build:lib
 
       - name: Install test/app dependencies
         working-directory: test/app
@@ -1116,7 +1116,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Prepare the RN SDK
-        run: yarn run prepare
+        run: yarn run build:lib
 
       - name: Install test/expo dependencies
         working-directory: test/expo
@@ -1273,7 +1273,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Prepare the RN SDK
-        run: yarn run prepare
+        run: yarn run build:lib
 
       - name: Install test/expo dependencies
         working-directory: test/expo

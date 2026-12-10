@@ -15,5 +15,5 @@ if [ ! -d "$1" ]; then
   exit 2
 fi
 
-yarn run prepare
+yarn run build:lib
 npm pack --ignore-scripts --pack-destination "$1"
