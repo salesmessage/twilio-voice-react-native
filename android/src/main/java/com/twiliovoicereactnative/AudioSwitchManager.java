@@ -24,6 +24,7 @@ import kotlin.Unit;
  */
 class AudioSwitchManager {
   private static final SDKLog logger = new SDKLog(AudioSwitchManager.class);
+  private boolean audioSwitchInProgress = false;
 
   /**
    * The functional interface of a listener to be bound to the AudioSwitchManager.
@@ -143,12 +144,21 @@ class AudioSwitchManager {
   }
 
   public void start() {
+    if (audioSwitchInProgress) {
+      return;
+    }
+
+    audioSwitchInProgress = true;
+
     audioSwitch.start((devices, selectedDevice) -> {
       updateAudioDevices(devices, selectedDevice);
 
       if (this.listener != null) {
         this.listener.apply(audioDevices, selectedAudioDeviceUuid, selectedDevice);
       }
+
+      audioSwitchInProgress = false;
+
       return Unit.INSTANCE;
     });
   }
@@ -208,6 +218,7 @@ class AudioSwitchManager {
 
   public void stop() {
     audioSwitch.stop();
+    audioSwitchInProgress = false;
   }
 
   /**
