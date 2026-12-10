@@ -137,9 +137,11 @@ class CallModuleProxy {
     }
 
     getCallRecord(uuid, promise, (callRecord) -> {
-      callRecord
-        .getVoiceCall()
-        .disconnect();
+      // SMR-7651: through VoiceService, as on 1.7.0, so the app's own hang-up sends
+      // DisconnectRequested like the hang-up of the call notification does.
+      VoiceApplicationProxy
+        .getVoiceServiceApi()
+        .disconnect(callRecord);
       promise.resolve(null);
     });
   }
