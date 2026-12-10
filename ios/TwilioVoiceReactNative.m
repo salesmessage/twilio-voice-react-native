@@ -82,6 +82,10 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *audioDeviceUuids;
 @property(nonatomic, strong) NSDictionary *selectedAudioDevice;
 @property(nonatomic, assign) BOOL registrationInProgress;
+// Bluetooth devices cached by their UUID so they stay visible in the device
+// list even when AllowBluetooth is not in the session options (e.g. when
+// earpiece is selected). Entries are evicted on genuine Bluetooth disconnect.
+@property(nonatomic, strong) NSMutableDictionary *cachedBluetoothDevices;
 
 @end
 
@@ -100,6 +104,7 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
         _iceServersMap = [NSMutableDictionary dictionary];
         _iceTransportPolicyMap = [NSMutableDictionary dictionary];
         _callPromiseResolvers = [NSMutableDictionary dictionary];
+        _cachedBluetoothDevices = [NSMutableDictionary dictionary];
 
         NSString *reactNativeSDK = kTwilioVoiceReactNativeReactNativeVoiceSDK;
         setenv("global-env-sdk", [reactNativeSDK UTF8String], 1);
@@ -173,6 +178,30 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 }
 
 - (void)handleRouteChange:(NSNotification *)notification {
+    NSDictionary *userInfo = notification.userInfo;
+    NSInteger changeReason = [userInfo[AVAudioSessionRouteChangeReasonKey] integerValue];
+
+    // On genuine Bluetooth disconnect, evict the device from the cache so it
+    // disappears from the list. For any other route change (e.g. switching to
+    // earpiece while Bluetooth is still physically connected) the cache is kept.
+    if (changeReason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) {
+        AVAudioSessionRouteDescription *previousRoute = userInfo[AVAudioSessionRouteChangePreviousRouteKey];
+        for (AVAudioSessionPortDescription *port in previousRoute.inputs) {
+            if ([port.portType isEqualToString:AVAudioSessionPortBluetoothHFP]) {
+                NSString *keyToRemove = nil;
+                for (NSString *key in self.cachedBluetoothDevices) {
+                    if ([self.cachedBluetoothDevices[key][kTwilioVoiceAudioDeviceUid] isEqualToString:port.UID]) {
+                        keyToRemove = key;
+                        break;
+                    }
+                }
+                if (keyToRemove) {
+                    [self.cachedBluetoothDevices removeObjectForKey:keyToRemove];
+                }
+            }
+        }
+    }
+
     [self availableAudioDevices];
 
     NSMutableArray *nativeAudioDeviceInfos = [NSMutableArray array];
@@ -255,7 +284,17 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
                                                   kTwilioVoiceReactNativeAudioDeviceKeyNativeType: port.portType,
                                                   kTwilioVoiceReactNativeAudioDeviceKeyName: port.portName,
                                                   kTwilioVoiceAudioDeviceUid: port.UID };
+            self.cachedBluetoothDevices[uuid] = bluetoothHfpDevice;
             self.audioDevices[uuid] = bluetoothHfpDevice;
+        }
+    }
+
+    // Re-add cached Bluetooth devices that are not in availableInputs right now
+    // (happens when AllowBluetooth is absent from session options while earpiece
+    // is active, but the headset is still physically connected).
+    for (NSString *key in self.cachedBluetoothDevices) {
+        if (!self.audioDevices[key]) {
+            self.audioDevices[key] = self.cachedBluetoothDevices[key];
         }
     }
 
@@ -338,6 +377,22 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 
     NSLog(@"Selecting %@(%@), %@", device[kTwilioVoiceReactNativeAudioDeviceKeyName], device[kTwilioVoiceReactNativeAudioDeviceKeyType], device[kTwilioVoiceAudioDeviceUid]);
 
+    // For Bluetooth: restore AllowBluetooth in session options BEFORE querying
+    // availableInputs. When earpiece was active, options were set to 0 (no
+    // Bluetooth), so the HFP port won't appear in availableInputs until we
+    // add it back to the session options first.
+    if ([portType isEqualToString:kTwilioVoiceReactNativeAudioDeviceKeyBluetooth]) {
+        NSError *categoryError;
+        [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayAndRecord
+                                                mode:AVAudioSessionModeVoiceChat
+                                             options:AVAudioSessionCategoryOptionAllowBluetooth | AVAudioSessionCategoryOptionAllowBluetoothA2DP
+                                               error:&categoryError];
+        if (categoryError) {
+            NSLog(@"Failed to restore Bluetooth session options: %@", categoryError);
+            return NO;
+        }
+    }
+
     AVAudioSessionPortDescription *portDescription = nil;
     if ([portType isEqualToString:kTwilioVoiceReactNativeAudioDeviceKeyEarpiece]) {
         NSArray *availableInputs = [[AVAudioSession sharedInstance] availableInputs];
@@ -386,6 +441,25 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
     if (inputError) {
         NSLog(@"Failed to set preferred input: %@", inputError);
         return NO;
+    }
+
+    // For Earpiece/Speaker: set session options before the output override.
+    // Bluetooth already had its options set at the top of this method (before
+    // the availableInputs lookup).
+    if (![portType isEqualToString:kTwilioVoiceReactNativeAudioDeviceKeyBluetooth]) {
+        // options = 0: no Bluetooth flags forces iOS to built-in hardware.
+        // AllowBluetooth (HFP) must be absent or iOS keeps routing call audio to
+        // the headset; AllowBluetoothA2DP must also be absent or the output is
+        // reported as an unidentified BluetoothA2DP device.
+        NSError *categoryError;
+        [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayAndRecord
+                                                mode:AVAudioSessionModeVoiceChat
+                                             options:0
+                                               error:&categoryError];
+        if (categoryError) {
+            NSLog(@"Failed to update audio session category: %@", categoryError);
+            return NO;
+        }
     }
 
     // Route the output.
