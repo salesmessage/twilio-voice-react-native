@@ -235,7 +235,12 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 
     NSMutableArray *nativeAudioDeviceInfos = [NSMutableArray array];
     for (NSString *key in [self.audioDevices allKeys]) {
-        [nativeAudioDeviceInfos addObject:self.audioDevices[key]];
+        // handleRouteChange: rebuilds audioDevices on another thread, so a key from
+        // the allKeys snapshot can be gone by now; adding nil crashes with NSInvalidArgumentException.
+        NSDictionary *audioDevice = self.audioDevices[key];
+        if (audioDevice != nil) {
+            [nativeAudioDeviceInfos addObject:audioDevice];
+        }
     }
 
     NSMutableDictionary *eventBody = [@{
@@ -836,12 +841,18 @@ RCT_EXPORT_METHOD(voice_getAudioDevices:(RCTPromiseResolveBlock)resolver
 {
     NSMutableArray *nativeAudioDeviceInfos = [NSMutableArray array];
     for (NSString *key in [self.audioDevices allKeys]) {
-        [nativeAudioDeviceInfos addObject:self.audioDevices[key]];
+        // handleRouteChange: rebuilds audioDevices on another thread, so a key from
+        // the allKeys snapshot can be gone by now; adding nil crashes with NSInvalidArgumentException.
+        NSDictionary *audioDevice = self.audioDevices[key];
+        if (audioDevice != nil) {
+            [nativeAudioDeviceInfos addObject:audioDevice];
+        }
     }
-    NSDictionary *payload = @{
-        kTwilioVoiceReactNativeAudioDeviceKeyAudioDevices: nativeAudioDeviceInfos,
-        kTwilioVoiceReactNativeAudioDeviceKeySelectedDevice: self.selectedAudioDevice
-    };
+    NSMutableDictionary *payload = [@{kTwilioVoiceReactNativeAudioDeviceKeyAudioDevices: nativeAudioDeviceInfos} mutableCopy];
+    NSDictionary *selectedAudioDevice = self.selectedAudioDevice;
+    if (selectedAudioDevice != nil) {
+        payload[kTwilioVoiceReactNativeAudioDeviceKeySelectedDevice] = selectedAudioDevice;
+    }
     [self resolvePromise:resolver value:payload];
 }
 
