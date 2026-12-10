@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static com.twiliovoicereactnative.CommonConstants.AudioDeviceKeyEarpiece;
 import static com.twiliovoicereactnative.CommonConstants.AudioDeviceKeySpeaker;
@@ -106,8 +107,9 @@ class AudioSwitchManager {
 
   /**
    * Map of UUIDs to all available AudioDevices. Kept up-to-date by the AudioSwitch.
+   * Uses ConcurrentHashMap to prevent ConcurrentModificationException when accessed from multiple threads.
    */
-  private final HashMap<String, AudioDevice> audioDevices;
+  private final ConcurrentHashMap<String, AudioDevice> audioDevices;
   /**
    * The AudioSwitch.
    */
@@ -138,7 +140,7 @@ class AudioSwitchManager {
    * @param context The Android application context
    */
   public AudioSwitchManager(Context context) {
-    audioDevices = new HashMap<>();
+    audioDevices = new ConcurrentHashMap<>();
     // SMR-7651: the focus changes go to the app through the relay (a no-op until the app sets a listener).
     audioSwitch = new AudioSwitch(context, null, false, AudioFocusChangeRelay::onAudioFocusChange);
   }
@@ -154,7 +156,7 @@ class AudioSwitchManager {
       updateAudioDevices(devices, selectedDevice);
 
       if (this.listener != null) {
-        this.listener.apply(audioDevices, selectedAudioDeviceUuid, selectedDevice);
+        this.listener.apply(new HashMap<>(audioDevices), selectedAudioDeviceUuid, selectedDevice);
       }
 
       audioSwitchInProgress = false;
@@ -230,7 +232,7 @@ class AudioSwitchManager {
   public AudioSwitchManager setListener(AudioManagerListener listener) {
     this.listener = listener;
 
-    this.listener.apply(audioDevices, selectedAudioDeviceUuid, getSelectedAudioDevice());
+    this.listener.apply(new HashMap<>(audioDevices), selectedAudioDeviceUuid, getSelectedAudioDevice());
 
     return this;
   }
@@ -249,7 +251,7 @@ class AudioSwitchManager {
    * Get the audio devices.
    * @return A map of UUIDs to available audio devices
    */
-  public HashMap<String, AudioDevice> getAudioDevices() {
+  public Map<String, AudioDevice> getAudioDevices() {
     return audioDevices;
   }
 
@@ -266,6 +268,7 @@ class AudioSwitchManager {
    * @return The selected audio device.
    */
   public AudioDevice getSelectedAudioDevice() {
-    return audioDevices.get(selectedAudioDeviceUuid);
+    // ConcurrentHashMap.get(null) throws: no device is selected until the first AudioSwitch update picks one.
+    return selectedAudioDeviceUuid == null ? null : audioDevices.get(selectedAudioDeviceUuid);
   }
 }

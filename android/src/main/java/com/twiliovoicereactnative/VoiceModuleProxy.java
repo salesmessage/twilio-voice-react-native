@@ -18,6 +18,7 @@ import com.twilio.voice.RegistrationListener;
 import com.twilio.voice.UnregistrationListener;
 import com.twilio.voice.Voice;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -99,7 +100,7 @@ class VoiceModuleProxy {
   public void getAudioDevices(ModuleProxy.UniversalPromise promise) {
     logger.debug(".getAudioDevices()");
 
-    Map<String, AudioDevice> audioDevices = this.audioSwitchManager.getAudioDevices();
+    Map<String, AudioDevice> audioDevices = new HashMap<>(this.audioSwitchManager.getAudioDevices());
     String selectedAudioDeviceUuid = this.audioSwitchManager.getSelectedAudioDeviceUuid();
     AudioDevice selectedAudioDevice = this.audioSwitchManager.getSelectedAudioDevice();
 
@@ -115,7 +116,8 @@ class VoiceModuleProxy {
   public void selectAudioDevice(String uuid, ModuleProxy.UniversalPromise promise) {
     logger.debug(".selectAudioDevice()");
 
-    AudioDevice audioDevice = this.audioSwitchManager.getAudioDevices().get(uuid);
+    // ConcurrentHashMap.get(null) throws: a null uuid is a missing device.
+    AudioDevice audioDevice = uuid == null ? null : this.audioSwitchManager.getAudioDevices().get(uuid);
     if (audioDevice == null) {
       final String warningMsg = this.reactApplicationContext
         .getString(R.string.missing_audiodevice_uuid, uuid);
