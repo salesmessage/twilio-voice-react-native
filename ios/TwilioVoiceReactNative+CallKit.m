@@ -274,6 +274,33 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
     [self.iceServersMap removeObjectForKey:uuidString];
     [self.iceTransportPolicyMap removeObjectForKey:uuidString];
 
+    // TVOConnectOptions throws NSInvalidArgumentException ("An access token is required to
+    // connect a Call") for an empty token, which crashed the app.
+    if (!self.accessToken || self.accessToken.length == 0) {
+        NSLog(@"[TwilioVoiceReactNative] performVoiceCallWithUUID: accessToken is not set, aborting connect");
+        NSString *message = @"Access token is not set. Cannot connect the call.";
+        [self sendEventWithName:kTwilioVoiceReactNativeScopeVoice
+                        body:@{kTwilioVoiceReactNativeVoiceEventType: kTwilioVoiceReactNativeVoiceEventError,
+                            kTwilioVoiceReactNativeVoiceErrorKeyError: @{kTwilioVoiceReactNativeVoiceErrorKeyCode: @20101,
+                            kTwilioVoiceReactNativeVoiceErrorKeyMessage: message}}];
+
+        // Settles `Voice.connect()`, which otherwise stays pending: this method is the only
+        // settle path once the start-call transaction succeeded.
+        RCTPromiseResolveBlock resolver = [self takeCallPromiseResolverForUuid:uuidString];
+        if (resolver) {
+            [self rejectPromiseWithName:resolver
+                                   name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
+                                message:message];
+        }
+
+        // The start-call action already reported the call as connecting; end it, or the
+        // system call UI keeps a call that never connects.
+        [self.callKitProvider reportCallWithUUID:uuid endedAtDate:[NSDate date] reason:CXCallEndedReasonFailed];
+
+        completionHandler(NO, nil);
+        return;
+    }
+
     TVOConnectOptions *connectOptions =
     [TVOConnectOptions optionsWithAccessToken:self.accessToken
                                         block:^(TVOConnectOptionsBuilder *builder) {
