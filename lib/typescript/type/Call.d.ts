@@ -56,12 +56,16 @@ export interface NativeCallCallKitHoldChangedEvent {
     type: Constants.CallEventCallKitHoldChanged;
     call: NativeCallInfo;
 }
+export interface NativeCallDisconnectRequestedEvent {
+    type: Constants.CallEventDisconnectRequested;
+    call: NativeCallInfo;
+}
 export interface NativeCallMessageReceivedEvent {
     type: Constants.CallEventMessageReceived;
     call: NativeCallInfo;
     [Constants.CallMessage]: NativeCallMessageInfo;
 }
-export type NativeCallEvent = NativeCallConnectedEvent | NativeCallConnectFailureEvent | NativeCallReconnectingEvent | NativeCallReconnectedEvent | NativeCallDisconnectedEvent | NativeCallRingingEvent | NativeCallQualityWarningsEvent | NativeCallCallKitMuteChangedEvent | NativeCallCallKitHoldChangedEvent | NativeCallMessageReceivedEvent;
-export type NativeCallEventType = Constants.CallEventConnectFailure | Constants.CallEventConnected | Constants.CallEventDisconnected | Constants.CallEventQualityWarningsChanged | Constants.CallEventReconnected | Constants.CallEventReconnecting | Constants.CallEventRinging | Constants.CallEventCallKitMuteChanged | Constants.CallEventCallKitHoldChanged | Constants.CallEventMessageReceived;
+export type NativeCallEvent = NativeCallConnectedEvent | NativeCallConnectFailureEvent | NativeCallReconnectingEvent | NativeCallReconnectedEvent | NativeCallDisconnectedEvent | NativeCallRingingEvent | NativeCallQualityWarningsEvent | NativeCallCallKitMuteChangedEvent | NativeCallCallKitHoldChangedEvent | NativeCallDisconnectRequestedEvent | NativeCallMessageReceivedEvent;
+export type NativeCallEventType = Constants.CallEventConnectFailure | Constants.CallEventConnected | Constants.CallEventDisconnected | Constants.CallEventQualityWarningsChanged | Constants.CallEventReconnected | Constants.CallEventReconnecting | Constants.CallEventRinging | Constants.CallEventCallKitMuteChanged | Constants.CallEventCallKitHoldChanged | Constants.CallEventDisconnectRequested | Constants.CallEventMessageReceived;
 export type NativeCallFeedbackIssue = Constants.CallFeedbackIssueAudioLatency | Constants.CallFeedbackIssueChoppyAudio | Constants.CallFeedbackIssueDroppedCall | Constants.CallFeedbackIssueEcho | Constants.CallFeedbackIssueNoisyCall | Constants.CallFeedbackIssueNotReported | Constants.CallFeedbackIssueOneWayAudio;
 export type NativeCallFeedbackScore = Constants.CallFeedbackScoreNotReported | Constants.CallFeedbackScoreOne | Constants.CallFeedbackScoreTwo | Constants.CallFeedbackScoreThree | Constants.CallFeedbackScoreFour | Constants.CallFeedbackScoreFive;

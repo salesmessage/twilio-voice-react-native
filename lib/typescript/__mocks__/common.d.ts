@@ -79,7 +79,7 @@ export declare const NativeModule: {
 };
 export declare class MockNativeEventEmitter extends EventEmitter {
     addListenerSpies: [string | symbol, jest.Mock][];
-    addListener: jest.Mock<this, [event: string | symbol, fn: (...args: any[]) => void, context?: any]>;
+    addListener: jest.Mock<any, [event: string | symbol, fn: (...args: any[]) => void, context?: any]>;
     expectListenerAndReturnSpy(invocation: number, event: string | symbol, fn: (...args: any[]) => void): jest.Mock<any, any>;
     reset(): void;
 }
