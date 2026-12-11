@@ -36,7 +36,15 @@
             break;
         }
     }
-    NSAssert(uuid, @"No matching call invite");
+
+    // SMR-6203: a cancel can come for an invite that is no longer tracked (already answered,
+    // rejected or cancelled). NSAssert is compiled out of release builds, and a nil key in the
+    // map below then throws.
+    if (!uuid) {
+        NSLog(@"[TwilioVoiceReactNative] cancelledCallInviteReceived: no matching call invite for callSid %@", cancelledCallInvite.callSid);
+        return;
+    }
+
     self.cancelledCallInviteMap[uuid] = cancelledCallInvite;
 
     [self sendEventWithName:kTwilioVoiceReactNativeScopeCallInvite
