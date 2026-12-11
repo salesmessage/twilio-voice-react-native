@@ -356,21 +356,27 @@ public class VoiceService extends Service {
   private void cancelCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("CancelCall: " + callRecord.getUuid());
 
-    // take down notification
-    removeNotification(callRecord.getNotificationId());
+    // SMR-5880: as on 1.7.0, a failure while handling the cancel (it comes from the FCM handler) must
+    // not crash the app.
+    try {
+      // take down notification
+      removeNotification(callRecord.getNotificationId());
 
-    // stop ringer sound
-    // SMR-5880: the audio routing is not deactivated: it starts only on accept (see incomingCall).
-    VoiceApplicationProxy.getMediaPlayerManager().stop();
+      // stop ringer sound
+      // SMR-5880: the audio routing is not deactivated: it starts only on accept (see incomingCall).
+      VoiceApplicationProxy.getMediaPlayerManager().stop();
 
-    // notify JS layer
-    sendJSEvent(
-      ScopeCallInvite,
-      constructJSMap(
-        new Pair<>(CallInviteEventKeyType, CallInviteEventTypeValueCancelled),
-        new Pair<>(CallInviteEventKeyCallSid, callRecord.getCallSid()),
-        new Pair<>(JS_EVENT_KEY_CANCELLED_CALL_INVITE_INFO, serializeCancelledCallInvite(callRecord)),
-        new Pair<>(VoiceErrorKeyError, serializeCallException(callRecord))));
+      // notify JS layer
+      sendJSEvent(
+        ScopeCallInvite,
+        constructJSMap(
+          new Pair<>(CallInviteEventKeyType, CallInviteEventTypeValueCancelled),
+          new Pair<>(CallInviteEventKeyCallSid, callRecord.getCallSid()),
+          new Pair<>(JS_EVENT_KEY_CANCELLED_CALL_INVITE_INFO, serializeCancelledCallInvite(callRecord)),
+          new Pair<>(VoiceErrorKeyError, serializeCallException(callRecord))));
+    } catch (Exception e) {
+      logger.warning(e, "cancelCall failed");
+    }
   }
   private void raiseOutgoingCallNotification(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("raiseOutgoingCallNotification: " + callRecord.getUuid());
