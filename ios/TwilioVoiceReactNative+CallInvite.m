@@ -32,12 +32,15 @@
     // in the dictionary literals below throws.
     if (cancelledCallInvite == nil) {
         NSLog(@"[TwilioVoiceReactNative] cancelledCallInviteReceived: nil cancelledCallInvite");
+        // Valid VoIP push was already consumed by Twilio SDK; still must report to CallKit.
+        [self reportAndEndUnrecognizedIncomingCall];
         return;
     }
 
     NSString *cancelledCallSid = cancelledCallInvite.callSid;
     if (cancelledCallSid == nil || cancelledCallSid.length == 0) {
         NSLog(@"[TwilioVoiceReactNative] cancelledCallInviteReceived: missing callSid");
+        [self reportAndEndUnrecognizedIncomingCall];
         return;
     }
 
@@ -57,7 +60,14 @@
     // rejected or cancelled). NSAssert is compiled out of release builds, and a nil key in the
     // map below then throws.
     if (!uuid) {
+        // Cancel push with no locally tracked invite (race / cold start / already
+        // cleaned up). handleNotification: returned YES so PushKit still requires
+        // a CallKit report for this push.
+        // SMR-6748, kept as on 1.7.0-salesmsg. TwilioVoice.h of 6.13.6 says a cancellation
+        // comes over the SDK's own connection, not as a push, so this report may not be
+        // needed; remove it only after a check on a device.
         NSLog(@"[TwilioVoiceReactNative] cancelledCallInviteReceived: no matching call invite for callSid %@", cancelledCallSid);
+        [self reportAndEndUnrecognizedIncomingCall];
         return;
     }
 
