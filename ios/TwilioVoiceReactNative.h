@@ -27,9 +27,10 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
 // diagnostics. Posted to the default NSNotificationCenter synchronously, on the thread of the step
 // itself (mostly the main thread, inside a CallKit delegate call): an observer must only keep the
 // values and return. `userInfo` has kTwilioVoiceAudioDiagnosticsKeyEvent (the step) and the flags
-// of that step. Recording only: nothing here reads a result. Not posted: the audio graph actually
-// starting or restarting, which the Twilio SDK does by itself (on a route change or an
-// interruption outside CallKit) without calling this module.
+// of that step. Recording only: nothing here reads a result. `audio_device_selected` is posted once
+// the selection has finished, so the session changes just before it are its own. Not posted: the
+// audio graph actually starting or restarting, which the Twilio SDK does by itself (on a route
+// change or an interruption outside CallKit) without calling this module.
 FOUNDATION_EXPORT NSString * const kTwilioVoiceAudioDiagnosticsNotification;
 FOUNDATION_EXPORT NSString * const kTwilioVoiceAudioDiagnosticsKeyEvent;
 

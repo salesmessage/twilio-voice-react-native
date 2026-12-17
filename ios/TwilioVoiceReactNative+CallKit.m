@@ -424,8 +424,9 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 #pragma mark - CXProviderDelegate
 
 - (void)providerDidReset:(CXProvider *)provider {
-    [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
+    // SMR-8073: before the audio graph stops, so the time is CallKit's.
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"provider_reset" info:nil];
+    [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
 }
 
 - (void)providerDidBegin:(CXProvider *)provider {
@@ -441,8 +442,9 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 }
 
 - (void)provider:(CXProvider *)provider didDeactivateAudioSession:(AVAudioSession *)audioSession {
-    [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
+    // SMR-8073: before the audio graph stops, so the time is CallKit's.
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_session_deactivated" info:nil];
+    [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
 }
 
 - (void)provider:(CXProvider *)provider performEndCallAction:(CXEndCallAction *)action {
