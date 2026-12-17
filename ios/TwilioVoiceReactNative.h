@@ -22,6 +22,15 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCall;
 FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCallInvite;
 FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallInvite;
 
+// SMR-8073: what this module does to the call audio (the CallKit audio session activation, the
+// Twilio audio device, the session configuration at an answer or a dial), for the host app's call
+// diagnostics. Posted to the default NSNotificationCenter synchronously, on the thread of the step
+// itself (mostly the main thread, inside a CallKit delegate call): an observer must only keep the
+// values and return. `userInfo` has kTwilioVoiceAudioDiagnosticsKeyEvent (the step) and the flags
+// of that step. Recording only: nothing here reads a result.
+FOUNDATION_EXPORT NSString * const kTwilioVoiceAudioDiagnosticsNotification;
+FOUNDATION_EXPORT NSString * const kTwilioVoiceAudioDiagnosticsKeyEvent;
+
 @interface TwilioVoiceReactNative : RCTEventEmitter <RCTBridgeModule>
 
 @property (nonatomic, readonly, strong) NSMutableDictionary<NSString *, TVOCall *> *callMap;
@@ -69,6 +78,9 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
 @property (nonatomic, strong) AVAudioPlayer *ringbackPlayer;
 
 + (TVODefaultAudioDevice *)twilioAudioDevice;
+
+// SMR-8073: see kTwilioVoiceAudioDiagnosticsNotification. `info`: strings and numbers only.
++ (void)postAudioDiagnosticsEvent:(NSString *)event info:(NSDictionary *)info;
 
 - (NSString *)warningNameWithNumber:(NSNumber *)warning;
 - (NSMutableArray *)callQualityWarningsArrayFromSet:(NSSet<NSNumber *> *)qualityWarnings;

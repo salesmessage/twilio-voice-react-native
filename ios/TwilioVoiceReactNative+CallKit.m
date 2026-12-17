@@ -425,6 +425,7 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 
 - (void)providerDidReset:(CXProvider *)provider {
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"provider_reset" info:nil];
 }
 
 - (void)providerDidBegin:(CXProvider *)provider {
@@ -432,11 +433,15 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 }
 
 - (void)provider:(CXProvider *)provider didActivateAudioSession:(AVAudioSession *)audioSession {
+    // SMR-8073: two events, so the time the audio device takes to start shows too.
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_session_activated" info:nil];
     [TwilioVoiceReactNative twilioAudioDevice].enabled = YES;
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_device_enabled" info:nil];
 }
 
 - (void)provider:(CXProvider *)provider didDeactivateAudioSession:(AVAudioSession *)audioSession {
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_session_deactivated" info:nil];
 }
 
 - (void)provider:(CXProvider *)provider performEndCallAction:(CXEndCallAction *)action {
@@ -478,8 +483,12 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 }
 
 - (void)provider:(CXProvider *)provider performStartCallAction:(CXStartCallAction *)action {
+    // SMR-8073: before and after the session configuration, so its duration shows; the observer
+    // reads the session after each, which tells whether the configuration was applied.
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"start_call_action" info:nil];
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
     [TwilioVoiceReactNative twilioAudioDevice].block();
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"start_call_configured" info:nil];
 
     [self.callKitProvider reportOutgoingCallWithUUID:action.callUUID startedConnectingAtDate:[NSDate date]];
 
@@ -498,8 +507,12 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 }
 
 - (void)provider:(CXProvider *)provider performAnswerCallAction:(CXAnswerCallAction *)action {
+    // SMR-8073: as in performStartCallAction.
+    BOOL hasInvite = self.callInviteMap[action.callUUID.UUIDString] != nil;
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"answer_action" info:@{@"has_invite": @(hasInvite)}];
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
     [TwilioVoiceReactNative twilioAudioDevice].block();
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"answer_configured" info:nil];
 
     [self performAnswerVoiceCallWithUUID:action.callUUID completion:^(BOOL success) {
         if (success) {

@@ -24,6 +24,10 @@ NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallInvite = @"cancelle
 // Audio device
 NSString * const kTwilioVoiceAudioDeviceUid = @"uid";
 
+// Audio diagnostics (SMR-8073)
+NSString * const kTwilioVoiceAudioDiagnosticsNotification = @"TwilioVoiceReactNativeAudioDiagnostics";
+NSString * const kTwilioVoiceAudioDiagnosticsKeyEvent = @"event";
+
 static TVODefaultAudioDevice *sTwilioAudioDevice;
 
 @import TwilioVoice;
@@ -204,6 +208,19 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 
 + (TVODefaultAudioDevice *)twilioAudioDevice {
     return sTwilioAudioDevice;
+}
+
++ (void)postAudioDiagnosticsEvent:(NSString *)event info:(NSDictionary *)info {
+    // The callers are the CallKit audio and answer handlers: nothing an observer does may reach them.
+    @try {
+        NSMutableDictionary *userInfo = [NSMutableDictionary dictionaryWithDictionary:info ?: @{}];
+        userInfo[kTwilioVoiceAudioDiagnosticsKeyEvent] = event;
+        [[NSNotificationCenter defaultCenter] postNotificationName:kTwilioVoiceAudioDiagnosticsNotification
+                                                            object:nil
+                                                          userInfo:userInfo];
+    } @catch (NSException *exception) {
+        NSLog(@"[TwilioVoiceReactNative] Audio diagnostics event %@ failed: %@", event, exception);
+    }
 }
 
 - (void)handleRouteChange:(NSNotification *)notification {
@@ -880,7 +897,15 @@ RCT_EXPORT_METHOD(voice_selectAudioDevice:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter)
 {
-    if ([self selectAudioDevice:uuid]) {
+    // SMR-8073: read before the selection, as a route change during it can drop the device from the list.
+    NSString *deviceType = self.audioDevices[uuid][kTwilioVoiceReactNativeAudioDeviceKeyType] ?: @"none";
+    BOOL isSelected = [self selectAudioDevice:uuid];
+    // It sets the session category (PlayAndRecord, with or without the Bluetooth options) and the
+    // output override.
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_device_selected"
+                                                 info:@{@"device_type": deviceType, @"ok": @(isSelected)}];
+
+    if (isSelected) {
         [self resolvePromise:resolver value:[NSNull null]];
     } else {
         NSString *errorMessage = [NSString stringWithFormat:@"Failed to select audio device %@", uuid];
