@@ -433,7 +433,8 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 }
 
 - (void)provider:(CXProvider *)provider didActivateAudioSession:(AVAudioSession *)audioSession {
-    // SMR-8073: two events, so the time the audio device takes to start shows too.
+    // SMR-8073: `enabled = YES` only allows the SDK to start its audio graph once the call has audio
+    // to play or record; `audio_device_enabled` marks the flag being set, not the graph running.
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_session_activated" info:nil];
     [TwilioVoiceReactNative twilioAudioDevice].enabled = YES;
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_device_enabled" info:nil];
@@ -483,8 +484,10 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
 }
 
 - (void)provider:(CXProvider *)provider performStartCallAction:(CXStartCallAction *)action {
-    // SMR-8073: before and after the session configuration, so its duration shows; the observer
-    // reads the session after each, which tells whether the configuration was applied.
+    // SMR-8073: before and after the session configuration, so its time and duration show. The
+    // observer reads the session later on its own queue: the state it attaches to `*_configured`
+    // tells whether the configuration took effect, while the one attached to `*_action` may already
+    // be the configured one (only its time is exact).
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"start_call_action" info:nil];
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
     [TwilioVoiceReactNative twilioAudioDevice].block();
