@@ -211,16 +211,11 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 }
 
 + (void)postAudioDiagnosticsEvent:(NSString *)event info:(NSDictionary *)info {
-    // The callers are the CallKit audio and answer handlers: nothing an observer does may reach them.
-    @try {
-        NSMutableDictionary *userInfo = [NSMutableDictionary dictionaryWithDictionary:info ?: @{}];
-        userInfo[kTwilioVoiceAudioDiagnosticsKeyEvent] = event;
-        [[NSNotificationCenter defaultCenter] postNotificationName:kTwilioVoiceAudioDiagnosticsNotification
-                                                            object:nil
-                                                          userInfo:userInfo];
-    } @catch (NSException *exception) {
-        NSLog(@"[TwilioVoiceReactNative] Audio diagnostics event %@ failed: %@", event, exception);
-    }
+    NSMutableDictionary *userInfo = [NSMutableDictionary dictionaryWithDictionary:info ?: @{}];
+    userInfo[kTwilioVoiceAudioDiagnosticsKeyEvent] = event;
+    [[NSNotificationCenter defaultCenter] postNotificationName:kTwilioVoiceAudioDiagnosticsNotification
+                                                        object:nil
+                                                      userInfo:userInfo];
 }
 
 - (void)handleRouteChange:(NSNotification *)notification {
