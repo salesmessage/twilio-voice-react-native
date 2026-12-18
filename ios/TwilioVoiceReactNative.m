@@ -1038,6 +1038,24 @@ RCT_EXPORT_METHOD(call_hold:(NSString *)uuid
     [self resolvePromise:resolver value:@(call.isOnHold)];
 }
 
+RCT_EXPORT_METHOD(call_resumeCallKitHold:(NSString *)uuid
+                  resolver:(RCTPromiseResolveBlock)resolver
+                  rejecter:(RCTPromiseRejectBlock)rejecter)
+{
+    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
+    if (!call) return;
+
+    [self resumeCallKitHoldWithUuid:call.uuid automatic:NO completion:^(NSError *error) {
+        if (error) {
+            [self rejectPromiseWithName:resolver
+                                   name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
+                                message:[error localizedDescription]];
+        } else {
+            [self resolvePromise:resolver value:[NSNull null]];
+        }
+    }];
+}
+
 RCT_EXPORT_METHOD(call_isOnHold:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter)

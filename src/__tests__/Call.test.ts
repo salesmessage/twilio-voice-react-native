@@ -4,7 +4,7 @@ import type { NativeEventEmitter as MockNativeEventEmitterType } from '../__mock
 import { createNativeErrorInfo } from '../__mocks__/Error';
 import { createStatsReport } from '../__mocks__/RTCStats';
 import { Call } from '../Call';
-import { NativeEventEmitter, NativeModule } from '../common';
+import { NativeEventEmitter, NativeModule, Platform } from '../common';
 import { Constants } from '../constants';
 import { InvalidArgumentError } from '../error/InvalidArgumentError';
 import type { NativeCallEventType } from '../type/Call';
@@ -493,6 +493,32 @@ describe('Call class', () => {
           const holdPromise = new Call(createNativeCallInfo()).hold(doHold);
           await expect(holdPromise).resolves.toBe(doHold);
         }
+      });
+    });
+
+    describe('.resumeCallKitHold', () => {
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it('asks the native module on iOS', async () => {
+        jest.spyOn(Platform, 'OS', 'get').mockReturnValue('ios' as any);
+
+        await new Call(createNativeCallInfo()).resumeCallKitHold();
+
+        expect(
+          jest.mocked(MockNativeModule.call_resumeCallKitHold).mock.calls
+        ).toEqual([['mock-nativecallinfo-uuid']]);
+      });
+
+      it('does nothing on Android, which has no CallKit', async () => {
+        jest.spyOn(Platform, 'OS', 'get').mockReturnValue('android' as any);
+
+        await new Call(createNativeCallInfo()).resumeCallKitHold();
+
+        expect(
+          jest.mocked(MockNativeModule.call_resumeCallKitHold)
+        ).not.toHaveBeenCalled();
       });
     });
 

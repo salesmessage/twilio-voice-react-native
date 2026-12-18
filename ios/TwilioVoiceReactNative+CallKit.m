@@ -15,7 +15,10 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
 
 NSString * const kCustomParametersKeyCallerName = @"CallerName";
 
-@interface TwilioVoiceReactNative (CallKit) <CXProviderDelegate, TVOCallDelegate, AVAudioPlayerDelegate>
+// SMR-8089: from the end of a call to the earliest request that resumes ours; see `callObserver:callChanged:`.
+static const NSTimeInterval kResumeAfterOtherCallDelay = 1.0;
+
+@interface TwilioVoiceReactNative (CallKit) <CXProviderDelegate, CXCallObserverDelegate, TVOCallDelegate, AVAudioPlayerDelegate>
 
 @end
 
@@ -66,6 +69,8 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
     self.callKitProvider = [[CXProvider alloc] initWithConfiguration:callKitConfiguration];
     [self.callKitProvider setDelegate:self queue:nil];
     self.callKitCallController = [CXCallController new];
+    // SMR-8089: on the main queue, like the provider's delegate, since both read `callMap`.
+    [self.callKitCallController.callObserver setDelegate:self queue:nil];
 }
 
 - (NSString *)getDisplayName:(NSString *)template
@@ -201,6 +206,38 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
             NSLog(@"Failed to submit end-call transaction request: %@", error);
         } else {
             NSLog(@"End-call transaction successfully done");
+        }
+    }];
+}
+
+- (void)resumeCallKitHoldWithUuid:(NSUUID *)uuid
+                        automatic:(BOOL)automatic
+                       completion:(void(^)(NSError *error))completionHandler {
+    // SMR-8089: too early after a call ended, see `callObserver:callChanged:`. The user's Resume
+    // does nothing then: the automatic resume is due within that second, or the next tap goes
+    // through.
+    NSTimeInterval sinceLastCallEnd = [NSProcessInfo processInfo].systemUptime - self.lastCallKitCallEndUptime;
+    if (!automatic && sinceLastCallEnd < kResumeAfterOtherCallDelay) {
+        if (completionHandler) {
+            completionHandler(nil);
+        }
+        return;
+    }
+
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"callkit_unhold_requested" info:@{@"auto": @(automatic)}];
+
+    CXSetHeldCallAction *setHeldCallAction = [[CXSetHeldCallAction alloc] initWithCallUUID:uuid onHold:NO];
+    CXTransaction *transaction = [[CXTransaction alloc] initWithAction:setHeldCallAction];
+
+    [self.callKitCallController requestTransaction:transaction completion:^(NSError *error) {
+        if (error) {
+            NSLog(@"Failed to submit unhold-call transaction request: %@", error);
+            [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"callkit_unhold_failed" info:nil];
+        } else {
+            NSLog(@"Unhold-call transaction successfully done");
+        }
+        if (completionHandler) {
+            completionHandler(error);
         }
     }];
 }
@@ -421,6 +458,57 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
     });
 }
 
+#pragma mark - CXCallObserverDelegate
+
+// SMR-8089: our call when CallKit holds it and no other call is ringing or talking. `calls` blocks
+// only until CallKit has given the observer its first state; this runs after it reported a change.
+- (NSUUID *)callKitHeldCallUuidWithNoOtherCall {
+    NSUUID *heldCallUuid = nil;
+    for (CXCall *call in self.callKitCallController.callObserver.calls) {
+        if (call.hasEnded) {
+            continue;
+        }
+        if (!call.isOnHold) {
+            return nil;
+        }
+        if (self.callMap[call.UUID.UUIDString]) {
+            heldCallUuid = call.UUID;
+        }
+    }
+    return heldCallUuid;
+}
+
+// SMR-8089: iOS holds our call when the user answers another one (cellular, another app) and does
+// not resume it when that call ends: no `performSetHeldCallAction`, no audio session. So when a
+// call ends and no other call is left ringing or talking, ask CallKit to resume ours. Any CallKit
+// hold is taken off then, whatever caused it: the system call screen has no button to resume one,
+// and an app with no resume control of its own leaves the user no way out of it.
+//
+// Not at once: 0.07 to 0.25 s after the other call ends (measured on a device), iOS deactivates our
+// audio session one more time. An unhold performed before that enables the audio device
+// (`performSetHeldCallAction`), and this deactivation then disables it again: the call is off hold
+// and silent with nothing left to resume. `resumeCallKitHoldWithUuid:` keeps the user's Resume out
+// of that time as well.
+- (void)callObserver:(CXCallObserver *)callObserver callChanged:(CXCall *)call {
+    if (!call.hasEnded) {
+        return;
+    }
+    self.lastCallKitCallEndUptime = [NSProcessInfo processInfo].systemUptime;
+
+    if (![self callKitHeldCallUuidWithNoOtherCall]) {
+        return;
+    }
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kResumeAfterOtherCallDelay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        // Checked again: within the delay the user can resume or end the call, or take another one.
+        NSUUID *heldCallUuid = [self callKitHeldCallUuidWithNoOtherCall];
+        if (heldCallUuid) {
+            [self resumeCallKitHoldWithUuid:heldCallUuid automatic:YES completion:nil];
+        }
+    });
+}
+
 #pragma mark - CXProviderDelegate
 
 - (void)providerDidReset:(CXProvider *)provider {
@@ -534,10 +622,22 @@ NSString * const kCustomParametersKeyCallerName = @"CallerName";
     if (self.callMap[action.callUUID.UUIDString]) {
         TVOCall *call = self.callMap[action.callUUID.UUIDString];
         [call setOnHold:action.isOnHold];
+
+        // SMR-8089: iOS does not call `didActivateAudioSession` for a call resumed after another
+        // call has ended, so nothing else would enable the audio device and the call would be off
+        // hold and silent. Twilio's quickstart enables it here for the same reason (Apple Developer
+        // Forums thread 694836). A `didActivateAudioSession` that does come sets the same flag.
+        if (!action.isOnHold) {
+            [TwilioVoiceReactNative twilioAudioDevice].enabled = YES;
+            [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_device_enabled" info:nil];
+        }
+
         [action fulfill];
 
         // JS `call.hold()` sets the hold state directly, so this action always comes from the
-        // system call UI. Report it so the app can sync its state (and track it).
+        // system: its call UI, another call answered over this one, or the resume this module
+        // requests (SMR-8089, `resumeCallKitHoldWithUuid:`). Report it so the app can sync its
+        // state (and track it).
         [self sendEventWithName:kTwilioVoiceReactNativeScopeCall
                            body:@{kTwilioVoiceReactNativeVoiceEventType: kTwilioVoiceReactNativeCallEventCallKitHoldChanged,
                                   kTwilioVoiceReactNativeEventKeyCall: [self callInfo:call]}];

@@ -60,6 +60,7 @@ export const NativeModule = {
   ),
   call_isMuted: createMockWithResolvedValue(false),
   call_isOnHold: createMockWithResolvedValue(false),
+  call_resumeCallKitHold: createMockWithResolvedValue(undefined),
   call_mute: jest.fn((_uuid: Uuid, mute: boolean) =>
     Promise.resolve(mockNativePromiseResolutionValue(mute))
   ),

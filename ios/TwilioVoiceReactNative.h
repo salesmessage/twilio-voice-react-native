@@ -45,6 +45,10 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceAudioDiagnosticsKeyEvent;
 
 @property (nonatomic, strong) CXProvider *callKitProvider;
 @property (nonatomic, strong) CXCallController *callKitCallController;
+/* SMR-8089: system uptime at the last end of a call CallKit knows (ours or another app's), 0
+ * before the first one. Atomic: written on the main queue, read where JS calls
+ * `resumeCallKitHoldWithUuid:automatic:completion:`. */
+@property (assign) NSTimeInterval lastCallKitCallEndUptime;
 
 @property (nonatomic, copy) NSString *accessToken;
 @property (nonatomic, copy) NSDictionary *twimlParams;
@@ -117,6 +121,17 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceAudioDiagnosticsKeyEvent;
  * the app for an unreported push (SMR-6748). */
 - (void)reportAndEndUnrecognizedIncomingCall;
 - (void)endCallWithUuid:(NSUUID *)uuid;
+/* SMR-8089: asks CallKit to take the call off the hold iOS put it on. CallKit then calls
+ * `performSetHeldCallAction`, which resumes the `TVOCall` and enables the audio device, and the
+ * system no longer counts the call as held, which `[TVOCall setOnHold:NO]` alone does not change.
+ * A request that is not automatic and comes within 1 s after a call ended is dropped (see
+ * `callObserver:callChanged:`): nothing is requested and `completionHandler` gets nil.
+ * Posts `callkit_unhold_requested` (`auto`) and, when CallKit refuses the request,
+ * `callkit_unhold_failed` (kTwilioVoiceAudioDiagnosticsNotification). `completionHandler` runs on
+ * an arbitrary queue. */
+- (void)resumeCallKitHoldWithUuid:(NSUUID * _Nonnull)uuid
+                        automatic:(BOOL)automatic
+                       completion:(void(^ _Nullable)(NSError * _Nullable error))completionHandler;
 /* Initiate the answering from the app UI */
 - (void)answerCallInvite:(NSUUID *)uuid
               completion:(void(^)(BOOL success, NSError *error))completionHandler;
