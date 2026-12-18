@@ -55,6 +55,7 @@ export interface TwilioVoiceReactNative extends NativeModulesStatic {
   call_getStats(callUuid: Uuid): NativePromise<RTCStats.StatsReport>;
   call_hold(callUuid: Uuid, hold: boolean): NativePromise<boolean>;
   call_isOnHold(callUuid: Uuid): NativePromise<boolean>;
+  call_resumeCallKitHold(callUuid: Uuid): NativePromise<void>;
   call_isMuted(callUuid: Uuid): NativePromise<boolean>;
   call_mute(callUuid: Uuid, mute: boolean): NativePromise<boolean>;
   call_postFeedback(

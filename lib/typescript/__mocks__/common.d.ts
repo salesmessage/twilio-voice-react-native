@@ -30,6 +30,7 @@ export declare const NativeModule: {
     }>, [_uuid: string, hold: boolean]>;
     call_isMuted: jest.Mock<any, any>;
     call_isOnHold: jest.Mock<any, any>;
+    call_resumeCallKitHold: jest.Mock<any, any>;
     call_mute: jest.Mock<Promise<{
         promiseKeyStatus: Constants.PromiseStatusValueResolved;
         promiseKeyValue: any;

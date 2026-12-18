@@ -7,7 +7,7 @@
 
 import { EventEmitter } from 'eventemitter3';
 import type { RTCStats } from './';
-import { NativeModule, NativeEventEmitter } from './common';
+import { NativeModule, NativeEventEmitter, Platform } from './common';
 import { Constants } from './constants';
 import type {
   NativeCallEvent,
@@ -1017,6 +1017,36 @@ export class Call extends EventEmitter {
       NativeModule.call_hold(this._uuid, hold)
     );
     return this._isOnHold;
+  }
+
+  /**
+   * Take this call off the hold the system put it on (iOS CallKit).
+   *
+   * @remarks
+   * iOS holds a call when the user answers another one (cellular or another
+   * app) and does not resume it when that call ends. The native module resumes
+   * it by itself at that moment; this method is the same request, for a resume
+   * button in the app. Unlike `call.hold(false)` it goes through CallKit, so the
+   * system stops counting the call as held and the native module enables the
+   * call audio again. The new hold state arrives with
+   * {@link (Call:namespace).Event.CallKitHoldChanged}.
+   *
+   * This API is specific to iOS. On Android there is no operation and the
+   * returned `Promise` resolves immediately.
+   *
+   * @returns
+   *  A `Promise` that
+   *    - Resolves when CallKit has accepted the request. Within a second after
+   *      another call ended it resolves with no request made: the native
+   *      module resumes the call itself at that moment.
+   *    - Rejects when CallKit refuses it or the call is gone.
+   */
+  async resumeCallKitHold(): Promise<void> {
+    if (Platform.OS !== 'ios') {
+      return;
+    }
+
+    await settleNativePromise(NativeModule.call_resumeCallKitHold(this._uuid));
   }
 
   /**
