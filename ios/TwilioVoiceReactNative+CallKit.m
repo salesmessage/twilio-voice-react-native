@@ -573,26 +573,33 @@ static const NSTimeInterval kResumeAfterOtherCallDelay = 1.0;
     [action fulfill];
 }
 
-// SMR-7802: with the app in the background, the configuration block cannot switch a session another player left
-// active (a video or an audio player of the app) to playAndRecord: setCategory fails with cannotInterruptOthers, the
-// block ignores the error, and the call has no microphone and no sound. Deactivate that session and configure again;
-// CallKit activates the session for the call afterwards. A session that is already playAndRecord (another call of
-// ours, a configuration that worked) is left alone.
+// SMR-8104: with the app in the background, the configuration block cannot change a session another player left
+// active (a video or an audio record of the app) to playAndRecord / voiceChat: setCategory fails with
+// cannotInterruptOthers, the block ignores the error, and the call has no microphone and no sound (a session left as
+// playback) or runs in the default mode on the loudspeaker (one left as playAndRecord / default by the old audio
+// player). Deactivate that session and configure again; CallKit activates the session for the call afterwards. Both
+// the category and the mode are checked: every configuration of this module sets voiceChat, so a session that already
+// has both (another call of ours, a configuration that worked) is left alone.
 - (void)configureCallAudioSession {
     [TwilioVoiceReactNative twilioAudioDevice].block();
-
-    AVAudioSession *session = [AVAudioSession sharedInstance];
-    if ([session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]) {
+    if ([self isCallAudioSessionConfigured]) {
         return;
     }
 
-    NSError *error = nil;
-    [session setActive:NO error:&error];
+    NSError *deactivateError = nil;
+    [[AVAudioSession sharedInstance] setActive:NO error:&deactivateError];
     [TwilioVoiceReactNative twilioAudioDevice].block();
 
-    BOOL ok = [session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord];
+    // `deactivate_error_code`: of the deactivation, 0 when it worked; `ok`: whether the retry configured the session.
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_session_reconfigured"
-                                                 info:@{@"ok": @(ok), @"error_code": @(error ? error.code : 0)}];
+                                                 info:@{@"ok": @([self isCallAudioSessionConfigured]),
+                                                        @"deactivate_error_code": @(deactivateError ? deactivateError.code : 0)}];
+}
+
+- (BOOL)isCallAudioSessionConfigured {
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    return [session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]
+        && [session.mode isEqualToString:AVAudioSessionModeVoiceChat];
 }
 
 - (void)provider:(CXProvider *)provider performStartCallAction:(CXStartCallAction *)action {
