@@ -578,8 +578,10 @@ static const NSTimeInterval kResumeAfterOtherCallDelay = 1.0;
 // cannotInterruptOthers, the block ignores the error, and the call has no microphone and no sound (a session left as
 // playback) or runs in the default mode on the loudspeaker (one left as playAndRecord / default by the old audio
 // player). Deactivate that session and configure again; CallKit activates the session for the call afterwards. Both
-// the category and the mode are checked: every configuration of this module sets voiceChat, so a session that already
-// has both (another call of ours, a configuration that worked) is left alone.
+// the category and the mode are checked, so a session that already has both (another call of ours, a configuration
+// that worked) is left alone. This relies on the SDK's default block of the pinned TwilioVoice (6.13.6) ending in
+// playAndRecord / voiceChat, as seen on a device; the module's own setCategory calls set voiceChat too. If a later
+// SDK's block sets another mode, every answer and dial would run the block twice and post `ok: false`.
 - (void)configureCallAudioSession {
     [TwilioVoiceReactNative twilioAudioDevice].block();
     if ([self isCallAudioSessionConfigured]) {
