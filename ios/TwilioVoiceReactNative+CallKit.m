@@ -573,6 +573,37 @@ static const NSTimeInterval kResumeAfterOtherCallDelay = 1.0;
     [action fulfill];
 }
 
+// SMR-8104: with the app in the background, the configuration block cannot change a session another player left
+// active (a video or an audio record of the app) to playAndRecord / voiceChat: setCategory fails with
+// cannotInterruptOthers, the block ignores the error, and the call has no microphone and no sound (a session left as
+// playback) or runs in the default mode on the loudspeaker (one left as playAndRecord / default by the old audio
+// player). Deactivate that session and configure again; CallKit activates the session for the call afterwards. Both
+// the category and the mode are checked, so a session that already has both (another call of ours, a configuration
+// that worked) is left alone. This relies on the SDK's default block of the pinned TwilioVoice (6.13.6) ending in
+// playAndRecord / voiceChat, as seen on a device; the module's own setCategory calls set voiceChat too. If a later
+// SDK's block sets another mode, every answer and dial would run the block twice and post `ok: false`.
+- (void)configureCallAudioSession {
+    [TwilioVoiceReactNative twilioAudioDevice].block();
+    if ([self isCallAudioSessionConfigured]) {
+        return;
+    }
+
+    NSError *deactivateError = nil;
+    [[AVAudioSession sharedInstance] setActive:NO error:&deactivateError];
+    [TwilioVoiceReactNative twilioAudioDevice].block();
+
+    // `deactivate_error_code`: of the deactivation, 0 when it worked; `ok`: whether the retry configured the session.
+    [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"audio_session_reconfigured"
+                                                 info:@{@"ok": @([self isCallAudioSessionConfigured]),
+                                                        @"deactivate_error_code": @(deactivateError ? deactivateError.code : 0)}];
+}
+
+- (BOOL)isCallAudioSessionConfigured {
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    return [session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]
+        && [session.mode isEqualToString:AVAudioSessionModeVoiceChat];
+}
+
 - (void)provider:(CXProvider *)provider performStartCallAction:(CXStartCallAction *)action {
     // SMR-8073: before and after the session configuration, so its time and duration show. The
     // observer reads the session later on its own queue: the state it attaches to `*_configured`
@@ -580,7 +611,7 @@ static const NSTimeInterval kResumeAfterOtherCallDelay = 1.0;
     // be the configured one (only its time is exact).
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"start_call_action" info:nil];
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
-    [TwilioVoiceReactNative twilioAudioDevice].block();
+    [self configureCallAudioSession];
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"start_call_configured" info:nil];
 
     [self.callKitProvider reportOutgoingCallWithUUID:action.callUUID startedConnectingAtDate:[NSDate date]];
@@ -604,7 +635,7 @@ static const NSTimeInterval kResumeAfterOtherCallDelay = 1.0;
     BOOL hasInvite = self.callInviteMap[action.callUUID.UUIDString] != nil;
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"answer_action" info:@{@"has_invite": @(hasInvite)}];
     [TwilioVoiceReactNative twilioAudioDevice].enabled = NO;
-    [TwilioVoiceReactNative twilioAudioDevice].block();
+    [self configureCallAudioSession];
     [TwilioVoiceReactNative postAudioDiagnosticsEvent:@"answer_configured" info:nil];
 
     [self performAnswerVoiceCallWithUUID:action.callUUID completion:^(BOOL success) {
